@@ -1,0 +1,15 @@
+# Large model checkpoints (>100 MB GitHub limit) — fetch via scripts/download_weights.py
+checkpoints/*.pt
+checkpoints/*.pth
+
+# Raw dataset archives and images
+data/raw/
+
+# Python / OS caches
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+.ipynb_checkpoints/
+venv/
+.env

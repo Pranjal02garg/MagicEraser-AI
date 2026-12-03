@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #e2e8f0;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    background: rgba(15, 29, 53, 0.92);
+    border: 1px solid rgba(59, 130, 246, 0.28);
+    border-radius: 10px;
+    flex-wrap: wrap;
+  }
+  .hint {
+    font-size: 12px;
+    color: #93c5fd;
+  }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    background: #1e3a8a;
+    color: #f8fafc;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #2563eb; }
+  button.secondary { background: #1e293b; border-color: rgba(148, 163, 184, 0.35); }
+  button.secondary:hover { background: #334155; }
+  .canvas-wrap {
+    position: relative;
+    display: inline-block;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: #060d1a;
+    user-select: none;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+  }
+  #drawCanvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <span class="hint" id="statusHint">Paint over any object you want to erase</span>
+    <div class="btn-row">
+      <button type="button" class="secondary" id="undoBtn">Undo Stroke</button>
+      <button type="button" class="secondary" id="clearBtn">Clear Mask</button>
+    </div>
+  </div>
+  <div class="canvas-wrap" id="wrap">
+    <canvas id="bgCanvas"></canvas>
+    <canvas id="drawCanvas"></canvas>
+  </div>
+
+<script>
+  const bgCanvas = document.getElementById("bgCanvas");
+  const drawCanvas = document.getElementById("drawCanvas");
+  const bgCtx = bgCanvas.getContext("2d");
+  const drawCtx = drawCanvas.getContext("2d");
+  const statusHint = document.getElementById("statusHint");
+
+  // Offscreen pure white-on-black mask canvas at exact display size
+  const maskCanvas = document.createElement("canvas");
+  const maskCtx = maskCanvas.getContext("2d");
+
+  let currentImgSrc = "";
+  let currentAutoMaskSrc = "";
+  let brushRadius = 18;
+  let strokes = [];       // array of ImageData snapshots of maskCanvas
+  let autoMaskImage = null;
+  let isDrawing = false;
+  let lastPt = null;
+
+  function postToStreamlit(type, extra = {}) {
+    window.parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+  }
+
+  function setFrameHeight() {
+    const h = document.body.scrollHeight + 12;
+    postToStreamlit("streamlit:setFrameHeight", { height: h });
+  }
+
+  function refreshOverlayFromMask() {
+    const w = maskCanvas.width;
+    const h = maskCanvas.height;
+    if (!w || !h) return;
+    const mData = maskCtx.getImageData(0, 0, w, h);
+    const out = drawCtx.createImageData(w, h);
+    const src = mData.data;
+    const dst = out.data;
+    for (let i = 0; i < src.length; i += 4) {
+      if (src[i] > 127) {
+        dst[i] = 239;
+        dst[i + 1] = 68;
+        dst[i + 2] = 68;
+        dst[i + 3] = 145;
+      } else {
+        dst[i + 3] = 0;
+      }
+    }
+    drawCtx.putImageData(out, 0, 0);
+  }
+
+  function emitMask() {
+    if (!maskCanvas.width || !maskCanvas.height) return;
+    postToStreamlit("streamlit:setComponentValue", {
+      value: {
+        mask_data_url: maskCanvas.toDataURL("image/png"),
+        width: maskCanvas.width,
+        height: maskCanvas.height,
+      },
+      dataType: "json",
+    });
+  }
+
+  function clearMask() {
+    maskCtx.fillStyle = "#000000";
+    maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+    if (autoMaskImage) {
+      maskCtx.drawImage(autoMaskImage, 0, 0, maskCanvas.width, maskCanvas.height);
+    }
+    strokes = [maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height)];
+    refreshOverlayFromMask();
+    emitMask();
+  }
+
+  function drawLineOnMask(p1, p2) {
+    maskCtx.strokeStyle = "#ffffff";
+    maskCtx.fillStyle = "#ffffff";
+    maskCtx.lineWidth = brushRadius * 2;
+    maskCtx.lineCap = "round";
+    maskCtx.lineJoin = "round";
+    maskCtx.beginPath();
+    maskCtx.moveTo(p1.x, p1.y);
+    maskCtx.lineTo(p2.x, p2.y);
+    maskCtx.stroke();
+    maskCtx.beginPath();
+    maskCtx.arc(p2.x, p2.y, brushRadius, 0, Math.PI * 2);
+    maskCtx.fill();
+  }
+
+  function getPos(evt) {
+    const rect = drawCanvas.getBoundingClientRect();
+    return {
+      x: (evt.clientX - rect.left) * (drawCanvas.width / rect.width),
+      y: (evt.clientY - rect.top) * (drawCanvas.height / rect.height),
+    };
+  }
+
+  drawCanvas.addEventListener("pointerdown", (e) => {
+    drawCanvas.setPointerCapture(e.pointerId);
+    isDrawing = true;
+    lastPt = getPos(e);
+    drawLineOnMask(lastPt, lastPt);
+    refreshOverlayFromMask();
+  });
+
+  drawCanvas.addEventListener("pointermove", (e) => {
+    if (!isDrawing) return;
+    const pt = getPos(e);
+    drawLineOnMask(lastPt, pt);
+    lastPt = pt;
+    refreshOverlayFromMask();
+  });
+
+  function finishStroke() {
+    if (!isDrawing) return;
+    isDrawing = false;
+    lastPt = null;
+    strokes.push(maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height));
+    if (strokes.length > 25) strokes.shift();
+    emitMask();
+  }
+
+  drawCanvas.addEventListener("pointerup", finishStroke);
+  drawCanvas.addEventListener("pointercancel", finishStroke);
+
+  document.getElementById("undoBtn").addEventListener("click", () => {
+    if (strokes.length > 1) {
+      strokes.pop();
+      maskCtx.putImageData(strokes[strokes.length - 1], 0, 0);
+      refreshOverlayFromMask();
+      emitMask();
+    }
+  });
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    autoMaskImage = null;
+    maskCtx.fillStyle = "#000000";
+    maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+    strokes = [maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height)];
+    refreshOverlayFromMask();
+    emitMask();
+  });
+
+  window.addEventListener("message", (event) => {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    const args = event.data.args || {};
+    brushRadius = Number(args.brush_radius || 18);
+    statusHint.textContent = `Brush radius: ${brushRadius}px — drag over object to mask`;
+
+    const imgSrc = args.image_data_url || "";
+    const autoSrc = args.auto_mask_data_url || "";
+
+    const applyAutoMask = () => {
+      if (autoSrc === currentAutoMaskSrc) return;
+      currentAutoMaskSrc = autoSrc;
+      if (!autoSrc) {
+        autoMaskImage = null;
+        return;
+      }
+      const mImg = new Image();
+      mImg.onload = () => {
+        autoMaskImage = mImg;
+        maskCtx.fillStyle = "#000000";
+        maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+        maskCtx.drawImage(mImg, 0, 0, maskCanvas.width, maskCanvas.height);
+        strokes = [maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height)];
+        refreshOverlayFromMask();
+        emitMask();
+      };
+      mImg.src = autoSrc;
+    };
+
+    if (imgSrc && imgSrc !== currentImgSrc) {
+      currentImgSrc = imgSrc;
+      currentAutoMaskSrc = "";
+      autoMaskImage = null;
+      const img = new Image();
+      img.onload = () => {
+        const w = Number(args.canvas_width || img.width);
+        const h = Number(args.canvas_height || img.height);
+        bgCanvas.width = w;
+        bgCanvas.height = h;
+        drawCanvas.width = w;
+        drawCanvas.height = h;
+        maskCanvas.width = w;
+        maskCanvas.height = h;
+        bgCtx.drawImage(img, 0, 0, w, h);
+        maskCtx.fillStyle = "#000000";
+        maskCtx.fillRect(0, 0, w, h);
+        strokes = [maskCtx.getImageData(0, 0, w, h)];
+        refreshOverlayFromMask();
+        applyAutoMask();
+        setFrameHeight();
+      };
+      img.src = imgSrc;
+    } else {
+      applyAutoMask();
+      setFrameHeight();
+    }
+  });
+
+  postToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+  setFrameHeight();
+</script>
+</body>
+</html>

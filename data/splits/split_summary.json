@@ -1,0 +1,9 @@
+{
+  "dataset": "Imagenette2-160",
+  "seed": 42,
+  "counts": {
+    "train": 4500,
+    "val": 600,
+    "test": 300
+  }
+}

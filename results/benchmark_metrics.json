@@ -1,0 +1,119 @@
+{
+  "test_image_count": 50,
+  "image_size": 256,
+  "device": "cpu",
+  "overall": {
+    "OpenCV Telea": {
+      "psnr_db": 23.4997,
+      "ssim": 0.8799,
+      "mae": 0.024,
+      "latency_ms": 10.6667
+    },
+    "OpenCV Navier-Stokes": {
+      "psnr_db": 23.4863,
+      "ssim": 0.882,
+      "mae": 0.0235,
+      "latency_ms": 13.7167
+    },
+    "Big-LaMa (FFC)": {
+      "psnr_db": 26.122,
+      "ssim": 0.904,
+      "mae": 0.0169,
+      "latency_ms": 501.5867
+    }
+  },
+  "by_mask_tier": {
+    "Small (5-10%)": {
+      "OpenCV Telea": {
+        "psnr_db": 26.213,
+        "ssim": 0.9299,
+        "mae": 0.01349,
+        "latency_ms": 5.53
+      },
+      "OpenCV Navier-Stokes": {
+        "psnr_db": 26.162,
+        "ssim": 0.9314,
+        "mae": 0.0131,
+        "latency_ms": 6.96
+      },
+      "Big-LaMa (FFC)": {
+        "psnr_db": 28.982,
+        "ssim": 0.9462,
+        "mae": 0.0094,
+        "latency_ms": 458.52
+      }
+    },
+    "Medium (10-25%)": {
+      "OpenCV Telea": {
+        "psnr_db": 23.471,
+        "ssim": 0.885,
+        "mae": 0.02242,
+        "latency_ms": 10.43
+      },
+      "OpenCV Navier-Stokes": {
+        "psnr_db": 23.414,
+        "ssim": 0.8868,
+        "mae": 0.02203,
+        "latency_ms": 13.68
+      },
+      "Big-LaMa (FFC)": {
+        "psnr_db": 25.977,
+        "ssim": 0.9076,
+        "mae": 0.01596,
+        "latency_ms": 555.6
+      }
+    },
+    "Large (25-40%)": {
+      "OpenCV Telea": {
+        "psnr_db": 20.815,
+        "ssim": 0.8248,
+        "mae": 0.03617,
+        "latency_ms": 16.04
+      },
+      "OpenCV Navier-Stokes": {
+        "psnr_db": 20.883,
+        "ssim": 0.8278,
+        "mae": 0.03535,
+        "latency_ms": 20.51
+      },
+      "Big-LaMa (FFC)": {
+        "psnr_db": 23.407,
+        "ssim": 0.8582,
+        "mae": 0.02545,
+        "latency_ms": 490.64
+      }
+    }
+  },
+  "visual_samples": [
+    {
+      "tier": "Small (5-10%)",
+      "stem": "small_0",
+      "mask_coverage_pct": 8.96
+    },
+    {
+      "tier": "Small (5-10%)",
+      "stem": "small_1",
+      "mask_coverage_pct": 17.19
+    },
+    {
+      "tier": "Medium (10-25%)",
+      "stem": "medium_0",
+      "mask_coverage_pct": 30.55
+    },
+    {
+      "tier": "Medium (10-25%)",
+      "stem": "medium_1",
+      "mask_coverage_pct": 23.22
+    },
+    {
+      "tier": "Large (25-40%)",
+      "stem": "large_0",
+      "mask_coverage_pct": 25.04
+    },
+    {
+      "tier": "Large (25-40%)",
+      "stem": "large_1",
+      "mask_coverage_pct": 35.33
+    }
+  ]
+}
